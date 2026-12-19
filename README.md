@@ -1,8 +1,16 @@
 # Power Monitor
 
-Windows 笔记本实时功耗 / 电池监控工具，基于 PySide6、LibreHardwareMonitor 和 NVIDIA NVML。
+**简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-它把 CPU、GPU、内存、硬盘、电池、适配器输入和平台其它功耗放在一个界面里，并提供功率/电流曲线、电池健康信息和 CSV 诊断日志。
+为 **HP OMEN** 笔记本开发的 Windows 实时功耗 / 电池监控工具。
+
+[下载预编译版本（Releases）](https://github.com/sunkaiwei-powershell/PowerMonitor/releases)
+
+## 项目背景
+
+本项目最初为 **HP OMEN 16-am0xxx（i9-14900HX + RTX 5060）** 开发，用来观察适配器输入、电池充放电、CPU/GPU/内存/硬盘/平台功耗。后续做了通用化，其他品牌也可运行，但传感器可用性取决于机型和驱动。
+
+OMEN 是 HP 的商标，本项目与 HP 无隶属关系。
 
 ## 功能
 
@@ -47,7 +55,12 @@ python main.py
 python main.py --demo
 ```
 
-打包（可选）：
+## 下载 / Releases
+
+预编译 EXE 在 [Releases](https://github.com/sunkaiwei-powershell/PowerMonitor/releases) 页面。  
+如果暂时没有可用文件，可以按上面的源码方式运行，或自行打包。
+
+## 打包
 
 ```powershell
 pip install -r requirements-dev.txt
@@ -105,6 +118,10 @@ tools/make_icon.py      图标生成（开发辅助）
 ## 隐私
 
 程序不联网、不上传数据；所有日志和截图都保存在本机。
+
+## 问题反馈
+
+有问题请发邮件到 **2409172545@qq.com**（QQ 邮箱）。
 
 ## License
 
