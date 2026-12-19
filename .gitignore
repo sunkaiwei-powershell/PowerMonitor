@@ -17,6 +17,8 @@ dist/
 *.msi
 *.zip
 *.7z
+*.deb
+*.dmg
 
 # Logs and diagnostic data
 *.log

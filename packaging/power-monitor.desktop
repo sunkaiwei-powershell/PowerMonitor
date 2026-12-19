@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Power Monitor
+Comment=Real-time power and battery monitor
+Exec=power-monitor
+Icon=power-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=power;battery;monitor;

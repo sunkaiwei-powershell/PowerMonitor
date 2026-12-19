@@ -768,7 +768,7 @@ class MainWindow(QMainWindow):
 
         root.addWidget(self._build_footer())
 
-        if not demo and not is_admin():
+        if not demo and not is_admin() and sys.platform.startswith("win"):
             self._banner.show()
 
         self._start_worker()
@@ -934,7 +934,10 @@ class MainWindow(QMainWindow):
         layout.setSpacing(8)
         self._status_label = QLabel("正在初始化传感器…")
         self._status_label.setObjectName("footer")
-        source = QLabel("数据源：LibreHardwareMonitor · NVML · ACPI/WMI · Dell DDV")
+        source_text = ("数据源：LibreHardwareMonitor · NVML · ACPI/WMI · Dell DDV"
+                       if sys.platform.startswith("win")
+                       else "数据源：psutil · RAPL · NVML · sysfs")
+        source = QLabel(source_text)
         source.setObjectName("footer")
         self._updated_label = QLabel("等待数据")
         self._updated_label.setObjectName("footer")
@@ -1316,6 +1319,8 @@ class MainWindow(QMainWindow):
 # ----------------------------------------------------------------------------
 
 def apply_dark_titlebar(widget):
+    if not sys.platform.startswith("win"):
+        return
     try:
         hwnd = int(widget.winId())
         value = ctypes.c_int(1)
@@ -1333,6 +1338,8 @@ def apply_dark_titlebar(widget):
 
 
 def relaunch_as_admin() -> bool:
+    if not sys.platform.startswith("win"):
+        return False
     try:
         if getattr(sys, "frozen", False):
             exe = sys.executable

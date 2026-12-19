@@ -72,6 +72,14 @@ python build.py --no-uac
 
 La salida es `dist/PowerMonitor.exe`.
 
+## Compilación multiplataforma
+
+- Windows: `python build.py --no-uac` (o `python build.py` para solicitar permisos de administrador)
+- Linux: `bash build_deb.sh` (WSL / Debian / Ubuntu)
+- macOS: `bash build_macos.sh`
+
+Linux/macOS usan el backend limitado de psutil / RAPL / sysfs / NVML; Windows ofrece el backend completo de sensores. Consulta [PACKAGING.md](PACKAGING.md) para más detalles.
+
 ## Registro de diagnóstico
 
 En la app, pulsa "Diagnóstico" → "Iniciar registro". Los registros se guardan en:

@@ -72,6 +72,14 @@ python build.py --no-uac
 
 出力は `dist/PowerMonitor.exe` です。
 
+## マルチプラットフォームビルド
+
+- Windows：`python build.py --no-uac`（または `python build.py` で管理者権限を要求）
+- Linux：`bash build_deb.sh`（WSL / Debian / Ubuntu）
+- macOS：`bash build_macos.sh`
+
+Linux/macOS は psutil / RAPL / sysfs / NVML の限定バックエンドを使用し、Windows は完全なセンサーバックエンドを提供します。詳細は [PACKAGING.md](PACKAGING.md) を参照してください。
+
 ## 診断ログ
 
 アプリ内で「診断」→「記録開始」をクリックすると、次の場所にログが書き出されます：

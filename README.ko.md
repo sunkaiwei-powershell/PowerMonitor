@@ -72,6 +72,14 @@ python build.py --no-uac
 
 출력: `dist/PowerMonitor.exe`
 
+## 멀티 플랫폼 빌드
+
+- Windows: `python build.py --no-uac` (또는 `python build.py`로 관리자 권한 요청)
+- Linux: `bash build_deb.sh` (WSL / Debian / Ubuntu)
+- macOS: `bash build_macos.sh`
+
+Linux/macOS는 psutil / RAPL / sysfs / NVML 제한 백엔드를 사용하고, Windows는 전체 센서 백엔드를 제공합니다. 자세한 내용은 [PACKAGING.md](PACKAGING.md)를 참고하세요.
+
 ## 진단 로그
 
 앱에서 "진단" → "기록 시작"을 누르면 다음 위치에 로그가 저장됩니다:

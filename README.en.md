@@ -72,6 +72,14 @@ python build.py --no-uac
 
 The output is `dist/PowerMonitor.exe`.
 
+## Cross-platform builds
+
+- Windows: `python build.py --no-uac` (or `python build.py` to request administrator privileges)
+- Linux: `bash build_deb.sh` (WSL / Debian / Ubuntu)
+- macOS: `bash build_macos.sh`
+
+Linux/macOS use the limited psutil / RAPL / sysfs / NVML backend; Windows provides the full sensor backend. See [PACKAGING.md](PACKAGING.md) for details.
+
 ## Diagnostic logging
 
 In the app, click "Diagnostics" → "Start logging". Logs are written to:

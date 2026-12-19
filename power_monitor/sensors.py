@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import ctypes
+import glob
 import math
 import os
+import platform
 import re
 import sys
 import threading
@@ -19,6 +21,8 @@ from typing import Optional
 import psutil
 
 warnings.filterwarnings("ignore", category=FutureWarning)
+
+IS_WINDOWS = sys.platform.startswith("win")
 
 
 # ----------------------------------------------------------------------------
@@ -222,10 +226,23 @@ def _clean_gpu_name(name: str) -> str:
 
 
 def is_admin() -> bool:
+    if IS_WINDOWS:
+        try:
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        except Exception:
+            return False
     try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        return os.geteuid() == 0
     except Exception:
         return False
+
+
+def _sysfs_text(path: str, name: str) -> str:
+    try:
+        with open(os.path.join(path, name), encoding="utf-8", errors="ignore") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
 
 
 # ----------------------------------------------------------------------------
@@ -240,6 +257,8 @@ class LhmReader:
         self._load()
 
     def _load(self):
+        if not IS_WINDOWS:
+            raise RuntimeError("LibreHardwareMonitor is only available on Windows")
         dll = os.path.join(self.base_dir, "lib", "LibreHardwareMonitorLib.dll")
         if not os.path.exists(dll):
             raise FileNotFoundError(f"找不到传感器组件：{dll}")
@@ -614,6 +633,65 @@ class RaplReader:
             pass
 
 
+class LinuxRaplReader:
+    """Linux RAPL energy counter reader (best effort, usually no root needed)."""
+
+    def __init__(self):
+        self.ok = False
+        self.error = ""
+        self.path = ""
+        self._last_uj = None
+        self._last_t = None
+        try:
+            candidates = sorted(glob.glob("/sys/class/powercap/*/energy_uj"))
+            preferred = []
+            for path in candidates:
+                name = _sysfs_text(os.path.dirname(path), "name")
+                if "package" in name or "rapl" in name:
+                    preferred.append(path)
+            self.path = (preferred or candidates)[0] if (preferred or candidates) else ""
+            if self.path:
+                self._last_uj = self._read_uj()
+                self._last_t = time.monotonic()
+                self.ok = self._last_uj is not None
+                if not self.ok:
+                    self.error = "energy_uj is not readable"
+            else:
+                self.error = "no RAPL counter found"
+        except Exception as e:
+            self.error = str(e)
+
+    def _read_uj(self):
+        try:
+            with open(self.path, encoding="ascii", errors="ignore") as f:
+                return int(f.read().strip())
+        except Exception:
+            return None
+
+    def read(self):
+        if not self.ok:
+            return None
+        now = time.monotonic()
+        uj = self._read_uj()
+        if uj is None or self._last_uj is None:
+            self._last_uj = uj
+            self._last_t = now
+            return None
+        dt = now - (self._last_t or now)
+        delta = uj - self._last_uj
+        self._last_uj = uj
+        self._last_t = now
+        if dt <= 0 or delta < 0:
+            return None
+        power = (delta / 1_000_000.0) / dt
+        if 0.1 <= power <= 600.0:
+            return power
+        return None
+
+    def close(self):
+        pass
+
+
 # ----------------------------------------------------------------------------
 # Dell DDV WMI：部分 2020 年后戴尔笔记本可直接读电池电流
 # ----------------------------------------------------------------------------
@@ -752,6 +830,9 @@ class WmiSession:
         self._slow_battery: dict = {}
         self._last_slow = 0.0
         self.ddv = None
+        if not IS_WINDOWS:
+            self.error = "WMI is only available on Windows"
+            return
         try:
             import pythoncom  # type: ignore
             import win32com.client  # type: ignore
@@ -1028,6 +1109,9 @@ class SensorWorker:
 
     def _init_real(self):
         self._status("正在初始化传感器…")
+        if not IS_WINDOWS:
+            self._init_posix()
+            return
         try:
             self.wmi = WmiSession()
         except Exception as e:
@@ -1093,6 +1177,8 @@ class SensorWorker:
         return info
 
     def collect(self) -> Snapshot:
+        if not IS_WINDOWS:
+            return self._collect_posix()
         errors = list(self._errors[-5:])
         lhm_data = LhmData()
         if self.lhm is not None:
@@ -1203,6 +1289,326 @@ class SensorWorker:
             demo=False,
             errors=errors,
         )
+
+    # ------------------------------------------------------------------
+    # Linux / macOS 受限后端
+    # ------------------------------------------------------------------
+
+    def _init_posix(self):
+        self._status("正在初始化 Linux/macOS 传感器…")
+        try:
+            self.nvml = NvmlReader()
+        except Exception as e:
+            self._errors.append(f"NVML: {e}")
+        self.rapl = None
+        if sys.platform.startswith("linux"):
+            try:
+                self.rapl = LinuxRaplReader()
+            except Exception as e:
+                self._errors.append(f"RAPL: {e}")
+
+        info = HardwareInfo()
+        info.cpu_name = _clean_cpu_name(self._posix_cpu_name())
+        if self.nvml is not None and self.nvml.ok and self.nvml.name:
+            info.gpu_name = self.nvml.name
+        else:
+            info.gpu_name = "GPU"
+        try:
+            vm = psutil.virtual_memory()
+            info.ram_total_gb = vm.total / (1024 ** 3)
+            info.ram_desc = f"{info.ram_total_gb:.0f} GB"
+        except Exception:
+            pass
+        info.board_name = platform.node() or sys.platform
+        info.disk_name = self._posix_disk_name()
+        self.hardware = info
+        self._status("部分传感器可用（Linux/macOS 受限后端）")
+
+    @staticmethod
+    def _posix_cpu_name() -> str:
+        if sys.platform.startswith("linux"):
+            try:
+                with open("/proc/cpuinfo", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        if line.lower().startswith("model name"):
+                            return line.split(":", 1)[1].strip()
+            except Exception:
+                pass
+        return platform.processor() or platform.machine() or "CPU"
+
+    @staticmethod
+    def _posix_disk_name() -> str:
+        try:
+            for block in sorted(glob.glob("/sys/block/*")):
+                name = os.path.basename(block)
+                if name.startswith(("loop", "ram", "zram", "sr")):
+                    continue
+                model = _sysfs_text(block, "device/model")
+                if model:
+                    return model.strip()
+        except Exception:
+            pass
+        return "Disk"
+
+    def _collect_posix(self) -> Snapshot:
+        errors = list(self._errors[-5:])
+        cpu = CpuStats(name=self.hardware.cpu_name or "CPU")
+        try:
+            cpu.load_pct = psutil.cpu_percent(interval=None)
+        except Exception:
+            pass
+        try:
+            freq = psutil.cpu_freq()
+            if freq is not None and freq.current:
+                cpu.clock_mhz = float(freq.current)
+        except Exception:
+            pass
+        try:
+            temps = psutil.sensors_temperatures() or {}
+            values = [t.current for entries in temps.values() for t in entries
+                      if t.current is not None]
+            if values:
+                cpu.temp_c = max(values)
+        except Exception:
+            pass
+        if self.rapl is not None:
+            try:
+                power = self.rapl.read()
+                if power is not None:
+                    cpu.power_w = power
+                    cpu.source = "RAPL 实测"
+            except Exception as e:
+                errors.append(f"RAPL read: {e}")
+
+        gpu = GpuStats(name=self.hardware.gpu_name or "GPU")
+        if self.nvml is not None:
+            try:
+                nv = self.nvml.read()
+                if nv is not None:
+                    gpu = nv
+            except Exception as e:
+                errors.append(f"NVML read: {e}")
+
+        mem = self._read_memory(MemoryStats())
+        disk = self._read_disk_posix()
+        battery = self._read_battery_posix()
+        ac_online = battery.ac_online
+
+        cpu_w = cpu.power_w or 0.0
+        gpu_w = gpu.power_w or 0.0
+        baseline = self.platform_est.update(
+            ac_online, battery.power_w, cpu_w, gpu_w)
+        charge_w = 0.0
+        if ac_online and battery.power_w is not None and battery.power_w > 0.3:
+            charge_w = battery.power_w
+
+        total = cpu_w + gpu_w + baseline + charge_w
+        if not ac_online and battery.power_w is not None and battery.power_w < -1.0:
+            total = max(total, -battery.power_w)
+        platform_other = (baseline if ac_online
+                          else max(0.0, total - cpu_w - gpu_w - charge_w))
+
+        voltage = max(0.1, float(self.config.adapter_voltage or 19.5))
+        adapter = AdapterStats(
+            voltage_v=voltage,
+            power_w=total if ac_online else 0.0,
+            current_a=(total / voltage) if ac_online and total > 0 else 0.0,
+            rated_w=float(self.config.adapter_rated_w or 230.0),
+            source="估算",
+        )
+        if adapter.rated_w > 0:
+            adapter.utilization_pct = min(
+                999.0, adapter.power_w / adapter.rated_w * 100.0)
+
+        board = BoardStats(
+            name=self.hardware.board_name or "Platform",
+            platform_other_w=platform_other,
+        )
+        if total > 0.5:
+            shares = {
+                "cpu": cpu_w / total,
+                "gpu": gpu_w / total,
+                "other": platform_other / total,
+                "charge": charge_w / total,
+            }
+        else:
+            shares = {"cpu": 0.0, "gpu": 0.0, "other": 0.0, "charge": 0.0}
+
+        return Snapshot(
+            ts=time.time(),
+            cpu=cpu,
+            gpu=gpu,
+            memory=mem,
+            disk=disk,
+            board=board,
+            battery=battery,
+            adapter=adapter,
+            total_power_w=total,
+            charge_power_w=charge_w,
+            platform_other_w=platform_other,
+            shares=shares,
+            hardware=self.hardware,
+            ac_online=ac_online,
+            admin=is_admin(),
+            demo=False,
+            errors=errors,
+        )
+
+    def _read_disk_posix(self) -> DiskStats:
+        disk = DiskStats(name=self.hardware.disk_name or "Disk", model="")
+        try:
+            usage = psutil.disk_usage("/")
+            disk.used_pct = usage.percent
+            disk.free_gb = usage.free / (1024 ** 3)
+            disk.total_gb = usage.total / (1024 ** 3)
+        except Exception:
+            pass
+        try:
+            io = psutil.disk_io_counters()
+            now = time.perf_counter()
+            if io is not None and self._last_io is not None:
+                dt = max(0.05, now - self._last_io_t)
+                rd = (io.read_bytes - self._last_io.read_bytes) / dt / (1024 ** 2)
+                wr = (io.write_bytes - self._last_io.write_bytes) / dt / (1024 ** 2)
+                disk.read_mbps = max(0.0, rd)
+                disk.write_mbps = max(0.0, wr)
+            if io is not None:
+                self._last_io = io
+                self._last_io_t = now
+        except Exception:
+            pass
+        return disk
+
+    def _read_battery_posix(self) -> BatteryStats:
+        b = BatteryStats()
+        if not sys.platform.startswith("linux"):
+            try:
+                sb = psutil.sensors_battery()
+            except Exception:
+                sb = None
+            if sb is None:
+                b.status = "未检测到电池"
+                return b
+            b.present = True
+            b.charge_pct = float(sb.percent)
+            b.ac_online = bool(sb.power_plugged)
+            b.charging = bool(sb.power_plugged and sb.percent < 99.5)
+            b.discharging = not sb.power_plugged
+            if b.charging:
+                b.status = "充电中"
+            elif b.ac_online:
+                b.status = "已充满"
+            else:
+                b.status = "放电中"
+            unlimited = getattr(psutil, "POWER_TIME_UNLIMITED", -2)
+            unknown = getattr(psutil, "POWER_TIME_UNKNOWN", -1)
+            if sb.secsleft is not None and sb.secsleft not in (unlimited, unknown):
+                b.remaining_min = sb.secsleft / 60.0
+            b.source = "psutil"
+            b.estimated = True
+            return b
+
+        base = "/sys/class/power_supply"
+        entries = []
+        try:
+            for name in os.listdir(base):
+                path = os.path.join(base, name)
+                entries.append((_sysfs_text(path, "type").lower(), path))
+        except Exception:
+            entries = []
+
+        bat_path = next((p for t, p in entries if t == "battery"), None)
+        ac_online = any(
+            _sysfs_text(p, "online") == "1"
+            for t, p in entries
+            if t in ("mains", "ac", "adp", "usb", "usb-c"))
+        if bat_path is None:
+            b.ac_online = ac_online
+            b.status = "未检测到电池"
+            return b
+
+        b.present = True
+        status = _sysfs_text(bat_path, "status").lower()
+        b.charge_pct = _num(_sysfs_text(bat_path, "capacity"))
+        voltage_uv = _num(_sysfs_text(bat_path, "voltage_now"))
+        if voltage_uv is not None and voltage_uv > 0:
+            b.voltage_v = voltage_uv / 1_000_000.0
+        current_ua = _num(_sysfs_text(bat_path, "current_now"))
+        power_uw = _num(_sysfs_text(bat_path, "power_now"))
+        b.charging = "charging" in status and "discharging" not in status
+        b.discharging = "discharging" in status
+        b.ac_online = ac_online or b.charging
+
+        if current_ua is not None:
+            b.current_a = current_ua / 1_000_000.0
+        if power_uw is not None:
+            b.power_w = power_uw / 1_000_000.0
+        elif b.voltage_v is not None and b.current_a is not None:
+            b.power_w = b.voltage_v * b.current_a
+
+        if b.discharging:
+            if b.current_a is not None and b.current_a > 0:
+                b.current_a = -b.current_a
+            if b.power_w is not None and b.power_w > 0:
+                b.power_w = -b.power_w
+        elif b.charging:
+            if b.current_a is not None and b.current_a < 0:
+                b.current_a = -b.current_a
+            if b.power_w is not None and b.power_w < 0:
+                b.power_w = -b.power_w
+
+        energy_now = _num(_sysfs_text(bat_path, "energy_now"))
+        energy_full = _num(_sysfs_text(bat_path, "energy_full"))
+        energy_design = _num(_sysfs_text(bat_path, "energy_full_design"))
+        if energy_now is None:
+            charge_now = _num(_sysfs_text(bat_path, "charge_now"))
+            charge_full = _num(_sysfs_text(bat_path, "charge_full"))
+            charge_design = _num(_sysfs_text(bat_path, "charge_full_design"))
+            if b.voltage_v:
+                if charge_now is not None:
+                    energy_now = charge_now * b.voltage_v
+                if charge_full is not None:
+                    energy_full = charge_full * b.voltage_v
+                if charge_design is not None:
+                    energy_design = charge_design * b.voltage_v
+        if energy_now is not None:
+            b.remaining_wh = energy_now / 1_000_000.0
+        if energy_full is not None:
+            b.full_wh = energy_full / 1_000_000.0
+        if energy_design is not None:
+            b.design_wh = energy_design / 1_000_000.0
+        if b.full_wh and b.design_wh:
+            b.health_pct = b.full_wh / b.design_wh * 100.0
+        if b.charge_pct is None and b.remaining_wh and b.full_wh:
+            b.charge_pct = b.remaining_wh / b.full_wh * 100.0
+
+        cycles = _num(_sysfs_text(bat_path, "cycle_count"))
+        if cycles is not None:
+            b.cycles = int(cycles)
+        temp = _num(_sysfs_text(bat_path, "temp"))
+        if temp is not None:
+            b.temp_c = temp / 10.0
+
+        if b.power_w is not None and b.remaining_wh is not None:
+            if b.power_w < -0.5:
+                b.remaining_min = b.remaining_wh / (-b.power_w) * 60.0
+            elif b.power_w > 0.5 and b.full_wh:
+                b.remaining_min = max(
+                    0.0, (b.full_wh - b.remaining_wh) / b.power_w * 60.0)
+
+        if b.charging:
+            b.status = "充电中"
+        elif b.discharging:
+            b.status = "放电中"
+        elif b.ac_online and (b.charge_pct or 0) >= 99.5:
+            b.status = "已充满"
+        elif b.ac_online:
+            b.status = "已接通电源"
+        else:
+            b.status = "电池供电"
+        b.source = "sysfs 实测"
+        b.estimated = False
+        return b
 
     def _read_memory(self, lhm_mem: MemoryStats) -> MemoryStats:
         mem = MemoryStats()

@@ -20,7 +20,7 @@ def main():
 
     os.chdir(BASE)
     args = [
-        os.path.join(BASE, "main.py"),
+        os.path.join(BASE, "power_monitor.py"),
         "--name=" + opts.name,
         "--noconfirm",
         "--clean",

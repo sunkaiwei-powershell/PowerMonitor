@@ -72,6 +72,14 @@ python build.py --no-uac
 
 输出在 `dist/PowerMonitor.exe`。
 
+## 跨平台打包
+
+- Windows：`python build.py --no-uac`（或 `python build.py` 请求管理员权限）
+- Linux：`bash build_deb.sh`（WSL / Debian / Ubuntu）
+- macOS：`bash build_macos.sh`
+
+Linux/macOS 使用 psutil / RAPL / sysfs / NVML 的受限后端，Windows 提供完整传感器支持。详见 [PACKAGING.md](PACKAGING.md)。
+
 ## 诊断日志
 
 应用内点“诊断”→“开始记录”，日志写入：
