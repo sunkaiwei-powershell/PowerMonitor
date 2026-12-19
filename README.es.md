@@ -1,5 +1,7 @@
 # Power Monitor
 
+**Selecciona un idioma y salta:**
+
 [简体中文](README.md) | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **Español**
 
 Monitor de energía / batería en tiempo real para Windows, desarrollado para portátiles **HP OMEN**.

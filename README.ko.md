@@ -1,5 +1,7 @@
 # Power Monitor
 
+**언어를 선택하고 이동하세요:**
+
 [简体中文](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **한국어** | [Español](README.es.md)
 
 **HP OMEN** 노트북을 위해 개발된 Windows 실시간 전력 / 배터리 모니터입니다.

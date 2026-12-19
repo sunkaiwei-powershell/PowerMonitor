@@ -1,5 +1,7 @@
 # Power Monitor
 
+**言語を選択して移動してください：**
+
 [简体中文](README.md) | [English](README.en.md) | **日本語** | [한국어](README.ko.md) | [Español](README.es.md)
 
 **HP OMEN** ノートPC向けに開発された Windows 用リアルタイム電力 / バッテリーモニターです。

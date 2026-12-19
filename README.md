@@ -1,5 +1,7 @@
 # Power Monitor
 
+**请选择语言并跳转：**
+
 **简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
 为 **HP OMEN** 笔记本开发的 Windows 实时功耗 / 电池监控工具。

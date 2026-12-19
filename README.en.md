@@ -1,5 +1,7 @@
 # Power Monitor
 
+**Please select a language and jump:**
+
 [简体中文](README.md) | **English** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
 A Windows real-time power / battery monitor built for **HP OMEN** laptops.
