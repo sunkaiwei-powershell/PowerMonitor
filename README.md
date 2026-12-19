@@ -124,7 +124,3 @@ tools/make_icon.py      图标生成（开发辅助）
 ## 问题反馈
 
 有问题请发邮件到 **2409172545@qq.com**（QQ 邮箱）。
-
-## License
-
-当前仓库未附 LICENSE，默认保留所有权利。如需以 MIT / Apache-2.0 等方式开源，请先添加对应 LICENSE 文件。

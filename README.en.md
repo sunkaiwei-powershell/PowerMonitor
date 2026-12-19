@@ -124,7 +124,3 @@ The app does not connect to the network or upload data. All logs and screenshots
 ## Feedback
 
 For issues or questions, email **2409172545@qq.com** (QQ Mail).
-
-## License
-
-No LICENSE file is included at this time; all rights are reserved by default. If you want to open-source it under MIT / Apache-2.0, add the corresponding LICENSE file first.

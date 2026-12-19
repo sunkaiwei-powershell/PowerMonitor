@@ -124,7 +124,3 @@ La app no se conecta a la red ni sube datos. Todos los registros y capturas perm
 ## Contacto
 
 Para problemas o preguntas, escribe a **2409172545@qq.com** (QQ Mail).
-
-## Licencia
-
-Actualmente no se incluye un archivo LICENSE; todos los derechos quedan reservados por defecto. Si quieres publicarlo bajo MIT / Apache-2.0, añade primero el archivo LICENSE correspondiente.
