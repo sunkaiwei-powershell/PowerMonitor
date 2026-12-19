@@ -1,0 +1,12 @@
+* text=auto
+
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.desktop text eol=lf
+
+*.dll binary
+*.ico binary
+*.png binary
+*.deb binary
+*.exe binary
